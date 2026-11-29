@@ -15,8 +15,8 @@ config.h: config.def.h
 .c.o:
 	$(CC) $(STCFLAGS) -c $<
 
-st.o: config.h st.h win.h
-x.o: arg.h config.h st.h win.h
+st.o: config.h st.h win.h normalMode.h normalMode.c utils.h
+x.o: arg.h config.h st.h win.h normalMode.h
 boxdraw.o: config.h st.h boxdraw_data.h
 
 $(OBJ): config.h config.mk
