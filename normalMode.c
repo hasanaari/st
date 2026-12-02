@@ -79,11 +79,6 @@ static ExitState executeCommand(uint32_t *cs, size_t z) {
 	for (size_t i=0; i<z && (x=kPressHist(dc, utf8encode(cs[i],dc),0,NULL));++i);
 	return x;
 }
-/// Get character for overlay, if the overlay (st) has something to show, else normal char.
-static void getChar(DynamicArray *st, Glyph *glyphChange, int y, int xEnd, int width, int x) {
-	if (x < xEnd - min(min(width,xEnd), size(st))) *glyphChange = term.line[y][x];
-	else if (x<xEnd) glyphChange->u = *((Rune*)(st->content + (size(st)+x-xEnd)*st->elSize));
-}
 /// Expand "infix" expression: for instance (w =>)       l     b     |   | v     e    |   | y
 static ExitState expandExpression(char l) { //    ({ =>)       l  ?  {  \n | l | v  /  } \n | h | y
 	int a=state.cmd.infix==infix_a, yank=state.cmd.op=='y', lc=tolower(l), found=1;
@@ -244,9 +239,8 @@ ExitState kPressHist(char const *cs, size_t len, int ctrl, KeySym const *kSym) {
 	int const posLin = !IS_SET(MODE_ALTSCREEN) ? rangeY(insertOff-histOff):0, h=rows()-term.row;
 	if (!posLin || posLin==h || !h) strcpy(posBuffer, posLin ? " [BOT] " : " [TOP] ");
 	else sprintf(posBuffer, " % 3d%c  ", min(100, max(0, (int)(.5 + posLin * 100. / h))),'%');
-	if ((overlay || overlay!=prevOverlay) && term.col>9 && term.row>4) {
-		if (!term.dirty[term.row-1]) xdrawline(term.line[term.row-1], term.col*2/3, term.row-1, term.col-1);
-		if (!term.dirty[term.row-2]) xdrawline(term.line[term.row-2], term.col*2/3, term.row-2, term.col-1);
+	if ((overlay || overlay!=prevOverlay) && term.col >= 7) {
+		term.dirty[term.row-1] = 1;
 	}
 	if (result==finish) altToggle = 0;
 	if (altToggle != prevAltToggle) tswapscreen();
@@ -258,13 +252,16 @@ end:
 void historyOverlay(int x, int y, Glyph* g) {
 	if (!histMode) return;
 	TCursor const *cHist = histOp ? &term.c : &c[0];
-	if(overlay && term.col > 9 && term.row > 4 && (x > (2*term.col/3)) && (y >= (term.row-2))) {
-		*g = (y == term.row - 2) ? styleSearch : styleCmd;
-		if (y == term.row-2) getChar(&searchStr, g, term.row-2, term.col-2, term.col/3, x);
-		else if (x > term.col - 7) g->u = (Rune)(posBuffer[x - term.col + 7]);
-		else getChar(size(&cCmd) ?&cCmd :&lCmd, g, term.row-1, term.col-7, term.col/3-6, x);
-	} else if (highlighted(x, y)) g->bg = highlightBg, g->fg = highlightFg;
-	else if (x == cHist->x && y == cHist->y) g->mode ^= ATTR_REVERSE;
+	if (overlay && term.col >= 7 && x >= term.col - 7 && y == term.row - 1) {
+		*g = styleCmd;
+		g->u = (Rune)posBuffer[x - term.col + 7];
+	} else {
+		if (highlighted(x, y)) {
+			g->bg = highlightBg;
+			g->fg = highlightFg;
+		}
+		if (x == cHist->x && y == cHist->y) g->mode ^= ATTR_REVERSE;
+	}
 }
 void historyPreDraw() {
 	static Pos op = {.p={0, 0, 0}};
